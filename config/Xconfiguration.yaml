@@ -1,0 +1,172 @@
+# ============================================================
+# Promotion Attributes Config - v2 (新增,不修改 config_attributes.yaml)
+# 设计要点:
+#   1. 一层可选分组: attribute.group 引用 groups[].group_code,缺省表示不分组
+#   2. 多种输入控件: select / text / number / switch / segment
+#   3. 值来源: 静态 options 或 动态 option_source (sql / api)
+#   4. 多语言: name / label 使用 { zh, en } 对象;也支持 i18n_key 走集中翻译
+#   5. 兼容旧字段: attribute_code / table_name / data_type 仍然保留
+# ============================================================
+
+version: 2
+
+# -------- 属性分组(只支持一层;可整体省略,表示所有属性都不分组) --------
+groups:
+  - group_code: "CUSTOMER"
+    name:
+      zh: "客户组"
+      en: "Customer Group"
+    description:
+      zh: "客户相关的属性集合"
+      en: "Customer related attributes"
+
+  - group_code: "PROMOTION_RULE"
+    name:
+      zh: "促销规则组"
+      en: "Promotion Rule Group"
+
+# -------- 属性定义 --------
+attributes:
+
+
+  - attribute_code: "CRM_CUST_LOOKUP"
+    data_type: "BOOLEAN"
+    name:
+      zh: "会员查询"
+      en: "Lookup"
+    required: false
+    default_value: false
+    widget: "switch"
+    on_value: true
+    off_value: false
+    on_label: { zh: "允许",   en: "Allow" }
+    off_label: { zh: "不允许", en: "Disallow" }
+
+
+  # —— 新增 ②:券核销 (Voucher),BOOLEAN,不分组 ——
+  - attribute_code: "CRM_VOUCHER"
+    data_type: "BOOLEAN"
+    name:
+      zh: "券核销"
+      en: "Voucher"
+    required: false
+    default_value: false
+    widget: "switch"
+    on_value:  true
+    off_value: false
+    on_label:  { zh: "允许",   en: "Allow" }
+    off_label: { zh: "不允许", en: "Disallow" }
+
+  - attribute_code: "CRM_TRANS_POSTING"
+    data_type: "BOOLEAN"
+    name:
+      zh: "交易回传"
+      en: "POSLOG Posting"
+    required: false
+    default_value: false
+    widget: "switch"
+    on_value:  true
+    off_value: false
+    on_label:  { zh: "必须",   en: "Required" }
+    off_label: { zh: "不允许", en: "Disallow" }
+
+  # —— 1) 下拉框 - 单选 —— 客户类型,归到「客户组」
+  - attribute_code: "CUSTGROUP"
+    group: "CUSTOMER"
+    data_type: "LIST"
+    table_name: "PRC_DEAL_TRIG"
+    name:
+      zh: "客户类型"
+      en: "Customer Type"
+    required: false
+    default_value: ""
+    widget: "select"
+    multiple: false
+    options:
+      - { value: "",         label: { zh: "全部",   en: "All"      } }
+      - { value: "Silver",   label: { zh: "银卡",   en: "Silver"   } }
+      - { value: "Gold",     label: { zh: "金卡",   en: "Gold"     } }
+      - { value: "Black",    label: { zh: "黑卡",   en: "Black"    } }
+      - { value: "Platinum", label: { zh: "铂金",   en: "Platinum" } }
+      - { value: "STAFF",    label: { zh: "员工",   en: "STAFF"    } }
+
+  # —— 2) 下拉框 - 多选 —— 卷种类,归到「客户组」
+  - attribute_code: "ROLLTYPE"
+    group: "CUSTOMER"
+    data_type: "LIST"
+    table_name: "PRC_DEAL_TRIG"
+    name:
+      zh: "卷种类"
+      en: "Roll Type"
+    required: false
+    widget: "select"
+    multiple: true                  # 关键:多选下拉
+    min_selection: 0
+    max_selection: 5
+    options:
+      - { value: "NEW",  label: { zh: "新券",   en: "New" } }
+      - { value: "OLD",  label: { zh: "旧券",   en: "Old" } }
+      - { value: "ELEC", label: { zh: "电子券", en: "Electronic" } }
+
+  # —— 3) 切换按钮 - 二态 —— 是否关联,不属于任何组 ——
+  - attribute_code: "IS_LINKED"
+    # 注意:无 group 字段,代表独立属性(不分组)
+    data_type: "BOOLEAN"
+    name:
+      zh: "是否关联"
+      en: "Is Linked"
+    required: false
+    default_value: false
+    widget: "switch"
+    on_value:  true
+    off_value: false
+    on_label:  { zh: "是", en: "Yes" }
+    off_label: { zh: "否", en: "No" }
+
+  # —— 4) 切换按钮 - 多态(segmented) —— 促销级别
+  - attribute_code: "PROMO_LEVEL"
+    group: "PROMOTION_RULE"
+    data_type: "LIST"
+    name:
+      zh: "促销级别"
+      en: "Promotion Level"
+    required: true
+    default_value: "STORE"
+    widget: "segment"               # 多个切换按钮(2~N 段)
+    options:
+      - { value: "STORE",  label: { zh: "门店", en: "Store" } }
+      - { value: "REGION", label: { zh: "区域", en: "Region" } }
+      - { value: "NATION", label: { zh: "全国", en: "Nation" } }
+
+  # —— 5) 文本框 ——
+  - attribute_code: "REMARK"
+    data_type: "STRING"
+    name:
+      zh: "备注"
+      en: "Remark"
+    required: false
+    widget: "text"
+    constraints:
+      max_length: 200
+      pattern: null                 # 可选正则
+    placeholder:
+      zh: "请输入备注"
+      en: "Please input remark"
+
+  # —— 6) 数字框 ——
+  - attribute_code: "THRESHOLD_AMOUNT"
+    group: "PROMOTION_RULE"
+    data_type: "NUMBER"
+    name:
+      zh: "门槛金额"
+      en: "Threshold Amount"
+    required: false
+    default_value: 0
+    widget: "number"
+    constraints:
+      number_format: "decimal"      # int / decimal
+      min: 0
+      max: 99999999
+      step: 1
+      precision: 2
+    unit: "CNY"
