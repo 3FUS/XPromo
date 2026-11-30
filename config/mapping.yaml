@@ -54,21 +54,33 @@ commission_mapping:
     organization_id: 1
     category: "SAM_COMMISSION"
     CONFIG_ELEMENT: "*"
-  COM_TRANS_PROMPT_PROPERTIES:
+#  COM_TRANS_PROMPT_PROPERTIES:
+#    organization_id: 1
+#    org_code: "*"
+#    org_value: "*"
+#    effective_date: "1900-01-01 00:00:00"
+#    expiration_date: "2099-01-01 00:00:00"
+#    code_category: "SAM_COMMISSION"
+#    prompt_title_key: "_samCommissionPatternTitle"
+#    prompt_msg_key: "_samCommissionPatternMsg"
+#    required_flag: 1
+#    sort_order: 10
+#    prompt_mthd_code: "LIST"
+##    transaction_state: "PRE_SALE"
+#  COM_TRANSLATIONS:
+#    organization_id: 1
+#    locale: "DEFAULT"
+#    org_code: "*"
+#    org_value: "*"
+
+xconfig_mapping:
+  SEC_PRIVILEGE:
     organization_id: 1
-    org_code: "*"
-    org_value: "*"
-    effective_date: "1900-01-01 00:00:00"
-    expiration_date: "2099-01-01 00:00:00"
-    code_category: "SAM_COMMISSION"
-    prompt_title_key: "_samCommissionPatternTitle"
-    prompt_msg_key: "_samCommissionPatternMsg"
-    required_flag: 1
-    sort_order: 10
-    prompt_mthd_code: "LIST"
-    transaction_state: "PRE_SALE"
-  COM_TRANSLATIONS:
-    organization_id: 1
-    locale: "DEFAULT"
-    org_code: "*"
-    org_value: "*"
+    authentication_req: 0
+    overridable_flag: 0
+    # attribute_value -> group_membership: "1" => "AAA=", "0" => "DwA="
+    group_membership_map:
+      "1": "DwA="
+      "0": "AAA="
+    # description = description_prefix + attribute_code,如 _secPrivilege_CRM_CUST_LOOKUP
+    description_prefix: "_secPrivilege_"

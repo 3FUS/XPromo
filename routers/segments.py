@@ -580,11 +580,12 @@ async def read_segments_details(
 @router.get("/get_store_list")
 async def read_store_list(key_word: str = None,
                           org_id: str = Query(None, description="ORG ID"),
+                          system_code='INV',
                           page: int = 1,
                           page_size: int = 40,
                           session=Depends(get_db), user_id=Depends(get_current_user)):
     try:
-        store_list = await get_store_list_by_org_id(session, key_word, org_id, page, page_size)
+        store_list = await get_store_list_by_org_id(session, key_word, org_id, system_code,page, page_size, user_code=user_id)
         return {'code': 200, 'store_list': store_list}
     except Exception as e:
         app_logger.error(f"Error reading store list: {str(e)}")

@@ -12,6 +12,7 @@ from datetime import datetime
 from sqlalchemy import text, case, func
 import yaml
 from utils.logger import app_logger
+from service.access_service import get_user_store_permissions
 
 
 def generate_segment_id(session: Session, sequence_type: str):
@@ -928,8 +929,8 @@ async def get_customer_segments_in_use_by_id(session, segment_id):
     return result
 
 
-async def get_store_list_by_org_id(session, key_word=None, org_id=None, page=1, page_size=40):
-    # 使用 LOC_ORG_HIERARCHY 模型查询门店列表
+async def get_store_list_by_org_id(session, key_word=None, org_id=None, system_code=None, page=1, page_size=40, user_code=None):
+    # 使用 LOC_ORG_HIERARCHY 模型查询门店列
     app_logger.info(
         f"Starting to fetch store list with parameters: key_word={key_word}, org_id={org_id}, page={page}, page_size={page_size}")
     query = session.query(LOC_ORG_HIERARCHY.ORG_VALUE, LOC_ORG_HIERARCHY.DESCRIPTION).filter(
@@ -946,6 +947,13 @@ async def get_store_list_by_org_id(session, key_word=None, org_id=None, page=1, 
             (LOC_ORG_HIERARCHY.ORG_VALUE.like(key_word)) |
             (LOC_ORG_HIERARCHY.DESCRIPTION.like(key_word))
         )
+    if user_code:
+        store_codes = await get_user_store_permissions(session, user_code, system_code=system_code, org_id=org_id)
+        if not store_codes:
+            app_logger.info(
+                f"[get_store_list_by_org_id] user {user_code} has no store permission, return empty result")
+            return {"total": 0, "page": page, "page_size": page_size, "data": []}
+        query = query.filter(LOC_ORG_HIERARCHY.ORG_VALUE.in_(store_codes))
 
     query = query.order_by(LOC_ORG_HIERARCHY.ORG_VALUE.desc())
     total = query.count()

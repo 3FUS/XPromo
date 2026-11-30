@@ -5,7 +5,7 @@ from core.security import get_current_user
 
 from utils.translator import get_message
 from utils.app_config import app_config
-
+from utils.logger import app_logger
 router = APIRouter()
 
 from fastapi import Depends
@@ -100,9 +100,10 @@ async def submit_role(role: SysRoleSubmit, session=Depends(get_db), user_id=Depe
             else:
                 await create_sys_role(session, role)
             if role.data:
+                app_logger.info(f"role.data: {role.data}")
                 await batch_update_role_permissions(session, role.role_code, role.data, role.system_code)
-            if role.org_data:
-                await batch_update_role_org_permissions(session, role.role_code, role.org_data)
+            if role.org_data or role.role_type=="store":
+                await batch_update_role_org_permissions(session, role.role_code, role.org_data,role.role_type)
 
             msg = "create successfully"
         return {"code": 200, "msg": msg}

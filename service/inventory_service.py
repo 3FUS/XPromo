@@ -12,6 +12,7 @@ from models.inventory_model import (
     InventoryNextSequence
 )
 from models.xstore_model import (ItmItemCrossReference, ItmItem, ItmItemOptions, LocRtlLoc)
+from service.access_service import get_user_store_permissions
 import time
 import pandas as pd
 
@@ -206,6 +207,7 @@ async def get_task_list(
         page: int = 1,
         page_size: int = 30,
         lang: str = "en",
+user_code: Optional[str] = None,
 ) -> Dict[str, Any]:
     try:
         query = session.query(
@@ -229,6 +231,16 @@ async def get_task_list(
             query = query.filter(InventoryTask.inventory_date <= end_date)
         if status:
             query = query.filter(InventoryTask.status == status)
+
+        if user_code:
+            store_codes = await get_user_store_permissions(
+                session, user_code, system_code="INV", org_id=org_id
+            )
+            if not store_codes:
+                app_logger.info(
+                    f"[get_task_list] user {user_code} has no store permission, return empty result")
+                return {"total": 0, "page": page, "page_size": page_size, "data": []}
+            query = query.filter(InventoryTask.store_code.in_(store_codes))
 
         app_logger.info(f"[get_task_list] 生成的SQL: {query.statement}")
 
@@ -358,7 +370,8 @@ async def get_inventory_task_list(
         status: Optional[str] = None,
         page: int = 1,
         page_size: int = 30,
-        lang: str = "en"
+        lang: str = "en",
+user_code: Optional[str] = None,
 ) -> Dict[str, Any]:
     try:
 
@@ -384,13 +397,26 @@ async def get_inventory_task_list(
                 (InventoryTask.create_user.like(f"%{key_word}%"))
             )
         if start_date:
-            query = query.filter(InventoryTask.create_date >= start_date)
+            query = query.filter(InventoryTask.inventory_date >= start_date)
         if end_date:
-            query = query.filter(InventoryTask.create_date <= end_date)
+            query = query.filter(InventoryTask.inventory_date <= end_date)
         if status:
             query = query.filter(InventoryTask.status == status)
         else:
             query = query.filter(InventoryTask.status.in_(allowed_statuses))
+
+        if user_code:
+            store_codes = await get_user_store_permissions(
+                session, user_code, system_code="INV", org_id=org_id
+            )
+            if not store_codes:
+                app_logger.info(
+                    f"[get_inventory_task_list] user {user_code} has no store permission, return empty result")
+                return {
+                    "total": 0, "page": page, "page_size": page_size, "data": [],
+                    "columns": get_table_columns("inventory_task_list", lang)
+                }
+            query = query.filter(InventoryTask.store_code.in_(store_codes))
 
         app_logger.info(f"[get_inventory_task_list] 生成的SQL: {query.statement}")
 
@@ -749,7 +775,8 @@ async def get_inventory_order_list(
         status: Optional[str] = None,
         page: int = 1,
         page_size: int = 30,
-        lang: str = "en"
+        lang: str = "en",
+        user_code: Optional[str] = None,
 ) -> Dict[str, Any]:
     try:
         query = session.query(
@@ -800,6 +827,19 @@ async def get_inventory_order_list(
             query = query.filter(InventoryTask.inventory_date <= end_date)
         if status:
             query = query.filter(InventoryTask.status == status)
+
+        if user_code:
+            store_codes = await get_user_store_permissions(
+                session, user_code, system_code="INV", org_id=org_id
+            )
+            if not store_codes:
+                app_logger.info(
+                    f"[get_inventory_order_list] user {user_code} has no store permission, return empty result")
+                return {
+                    "total": 0, "page": page, "page_size": page_size, "data": [],
+                    "columns": get_table_columns("inventory_order_list", lang)
+                }
+            query = query.filter(InventoryTask.store_code.in_(store_codes))
 
         total = query.count()
         rows = query.order_by(InventoryTask.create_time.desc()) \
@@ -2483,9 +2523,11 @@ async def get_inventory_items_by_task_id(
         if not task:
             raise ValueError(f"task_id={task_id} 不存在")
 
-        store_name = session.query(LocRtlLoc.store_name).filter(
+
+        store_name_row = session.query(LocRtlLoc.store_name).filter(
             cast(LocRtlLoc.rtl_loc_id, String) == task.store_code
-        ).scalar()
+        ).first()
+        store_name = store_name_row[0] if store_name_row else None
 
         options_subq = session.query(
             ItmItemOptions.item_id,

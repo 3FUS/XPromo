@@ -41,6 +41,7 @@ from service.promotion import create_promotion, create_promotion_condition, crea
     get_promotion_export_status, delete_promotion_attributes, create_promotion_attributes, \
     get_promotion_attributes_by_id, check_coupon_code_exists
 
+
 from service.worker import create_worker_task, create_termination_task
 from service.access_service import verify_password, get_sys_user_configuration
 
@@ -103,8 +104,8 @@ from routers.user import router as user_api_router
 from routers.segments import router as segments_api_router
 from routers.competitorsales import router as competitor_sales_api_router
 from routers.commissionpattern import router as commission_pattern_api_router
-# from routers.inventory import router as inventory_api_router
-
+from routers.inventory import router as inventory_api_router
+from routers.Xconfiguration import router as xstore_config_service
 
 app.include_router(configuration_api_router)
 app.include_router(worker_api_router, prefix="/worker", tags=["worker"])
@@ -112,8 +113,8 @@ app.include_router(user_api_router, prefix="/user_api")
 app.include_router(segments_api_router, prefix="/promotion_api/segments", tags=["segments"])
 app.include_router(competitor_sales_api_router, prefix="/competitor_api", tags=["competitor"])
 app.include_router(commission_pattern_api_router, prefix="/commission_api", tags=["commission_pattern"])
-
-# app.include_router(inventory_api_router, prefix="/inventory_api", tags=["inventory"])
+app.include_router(inventory_api_router, prefix="/inventory_api", tags=["inventory"])
+app.include_router(xstore_config_service, prefix="/xconfiguration_api", tags=["XStore_configuration"])
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="promotion_api/token")
 

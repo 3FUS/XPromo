@@ -440,6 +440,7 @@ class SysRole(Base):
     role_description = Column(String(120))
     role_status = Column(String(30))
     system_code=Column(String(30))
+    role_type = Column(String(30))
     create_time = Column(DATETIME)
     create_user = Column(String(30))
     update_time = Column(DATETIME)

@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, Request
 from service.promotion import process_promotion_data, process_promotion_termination
 from service.segments_service import get_segments_by_phone, process_segment_data
 from service.commission_pattern_service import process_commission_pattern_data
+from service.xconfig_service import process_configuration_data
 from worker_api.worker_schemas import WorkerCallBack
 from service.worker import get_worker_next_task, update_worker_task, process_data_dispatch_data
 from service import get_db
@@ -137,6 +138,8 @@ async def get_task_data(location_id: int, terminal_id: int, session=Depends(get_
             data_detail = await process_data_dispatch_data(data_key, session)
         elif data_type == 'commission_pattern':
             data_detail = await process_commission_pattern_data(data_key, session, location_id)
+        elif data_type == 'xstore_configuration':
+            data_detail = await process_configuration_data(data_key, session, location_id)
         else:
             return {"code": 301, "msg": "data_type is not support"}
 

@@ -234,7 +234,7 @@ async def list_tasks(
 ):
     try:
         result = await get_task_list(
-            session, org_id, key_word, start_date, end_date, status, page, page_size, lang
+            session, org_id, key_word, start_date, end_date, status, page, page_size, lang,user_code=user_id
         )
         return {"code": 200, "data": result}
     except Exception as e:
@@ -257,7 +257,7 @@ async def list_inventory_orders(
 ):
     try:
         result = await get_inventory_order_list(
-            session, org_id, key_word, start_date, end_date, status, page, page_size, lang
+            session, org_id, key_word, start_date, end_date, status, page, page_size, lang,user_code=user_id
         )
         return {"code": 200, "data": result}
     except Exception as e:
@@ -280,7 +280,7 @@ async def list_inventory_tasks(
 ):
     try:
         result = await get_inventory_task_list(
-            session, org_id, key_word, start_date, end_date, status, page, page_size, lang
+            session, org_id, key_word, start_date, end_date, status, page, page_size, lang,user_code=user_id
         )
         return {"code": 200, "data": result}
     except Exception as e:

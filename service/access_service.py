@@ -1,5 +1,5 @@
 from sqlalchemy import or_, and_
-from sqlalchemy import func, literal, TypeDecorator
+from sqlalchemy import func, literal, text, TypeDecorator
 from sqlalchemy.types import CHAR, String
 from models.model import SysMenu, SysRole, SysUser, SysUserRole, SysRoleMenuPermission, SysMenuPermission, \
     LOC_ORG_HIERARCHY, SysRoleOrgPermission,SysUserRoleINV,SysRoleMenuPermissionINV
@@ -279,6 +279,7 @@ async def create_sys_role(session: Session, role):
         role_status=role.role_status,
         role_description=role.role_description,
         system_code=role.system_code,
+        role_type=getattr(role, 'role_type', None) or None,
         create_time=datetime.now(),
         create_user=role.create_user
     )
@@ -301,6 +302,7 @@ async def fetch_role_list(session: Session, key_word: str = '', system_code: str
             SysRole.role_description,
             SysRole.role_status,
             SysRole.system_code,
+            SysRole.role_type,
             SysRole.create_time,
             func.count(UserRoleModel.user_code).label('user_count')
         ).outerjoin(UserRoleModel, SysRole.role_code == UserRoleModel.role_code) \
@@ -310,6 +312,7 @@ async def fetch_role_list(session: Session, key_word: str = '', system_code: str
             SysRole.role_description,
             SysRole.role_status,
             SysRole.system_code,
+            SysRole.role_type,
             SysRole.create_time
         )
 
@@ -378,6 +381,7 @@ async def update_sys_role(session: Session, role_code: str, role,system_code:str
         updated_role.role_status = role.role_status
         updated_role.org_id = role.org_id
         updated_role.role_description = role.role_description
+        updated_role.role_type = role.role_type
         updated_role.update_time = role.update_time
         updated_role.update_user = role.update_user
         session.commit()
@@ -618,44 +622,54 @@ async def batch_update_role_permissions(session: Session, role_code: str, menu_p
         raise ValueError("Role not found")
 
     try:
-        with session.begin_nested():  # 或者使用 session.begin() 如果没有嵌套事务需求
-            # 删除现有权限
-            session.query(RoleMenuPermModel).filter(RoleMenuPermModel.role_code == role_code).delete()
-            for item in menu_permissions:
-                menu_code = item.get('menu_code')
-                permissions = item.get('permissions', [])
-                for permission_type, is_checked in permissions.items():
-                    if is_checked:
-                        new_permission = RoleMenuPermModel(
-                            role_code=role_code,
-                            menu_code=menu_code,
-                            permission_type=permission_type,
-                            create_time=datetime.now()
-                        )
-                        session.add(new_permission)
-            session.commit()
+        deleted = session.query(RoleMenuPermModel).filter(RoleMenuPermModel.role_code == role_code).delete()
+
+        inserted = 0
+        for item in menu_permissions or []:
+            menu_code = item.get('menu_code')
+            for permission_type, checked in (item.get('permissions') or {}).items():
+                if not checked:
+                    continue
+                session.add(RoleMenuPermModel(
+                    role_code=role_code,
+                    menu_code=menu_code,
+                    permission_type=permission_type,
+                    create_time=datetime.now()
+                ))
+                inserted += 1
+
+        session.commit()
+        app_logger.info(
+            f"[role_perm] saved: role_code={role_code}, table={RoleMenuPermModel.__tablename__}, "
+            f"deleted={deleted}, inserted={inserted}"
+        )
         return {"code": 200, "message": "Permissions updated successfully"}
     except Exception as e:
         session.rollback()
+        app_logger.exception(f"[role_perm] failed: role_code={role_code}, error={e}")
         raise ValueError(f"Failed to update permissions: {str(e)}")
 
-
-async def batch_update_role_org_permissions(session: Session, role_code: str, org_permissions: list):
+async def batch_update_role_org_permissions(session: Session, role_code: str, org_permissions: list,role_type:str=None):
     role = session.query(SysRole).filter(SysRole.role_code == role_code).first()
     if not role:
         raise ValueError("Role not found")
+    else:
+        app_logger.info(f"Updating org permissions for role_code={role_code}, role_type={role_type}")
     try:
         with session.begin_nested():
             session.query(SysRoleOrgPermission).filter(SysRoleOrgPermission.role_code == role_code).delete()
-            for item in org_permissions:
-                parts = item.split(':')
-                new_permission = SysRoleOrgPermission(
-                    role_code=role_code,
-                    org_code=parts[0],
-                    org_value=parts[1],
-                    create_time=datetime.now()
-                )
-                session.add(new_permission)
+            if role_type!="store":
+                for item in org_permissions:
+                    parts = item.split(':')
+                    new_permission = SysRoleOrgPermission(
+                        role_code=role_code,
+                        org_code=parts[0],
+                        org_value=parts[1],
+                        create_time=datetime.now()
+                    )
+                    session.add(new_permission)
+            else:
+                app_logger.info("Updating store org permissions")
             session.commit()
         return {"code": 200, "message": "Permissions updated successfully"}
     except Exception as e:
@@ -860,7 +874,7 @@ async def get_max_permission_nodes(session: Session, user_code: str, system_code
     UserRoleModel = SysUserRoleINV if system_code == 'INV' else SysUserRole
     app_logger.info(f"Starting to get max permission nodes for role_code: {user_code}")
 
-    user_roles = session.query(UserRoleModel.role_code).join(
+    user_roles = session.query(UserRoleModel.role_code,SysRole.role_type).join(
         SysRole, SysRole.role_code == UserRoleModel.role_code
     ).filter(
         UserRoleModel.user_code == user_code,
@@ -932,5 +946,115 @@ async def get_max_permission_nodes(session: Session, user_code: str, system_code
 
     except Exception as e:
         app_logger.error(f"Error occurred while getting max permission nodes for user {user_code}: {str(e)}",
+                         exc_info=True)
+        raise
+
+
+async def _get_staff_store_codes(session: Session, user_code: str) -> set:
+    """
+    查询 staff 表中该员工（staff_code = user_code）归属的门店代码集合。
+
+    仅用于 role_type='store' 的角色：这类角色的门店范围不由 sys_role_org_permission 配置，
+    而是取决于员工在 staff 表中的归属门店。
+
+    :param session: 数据库会话
+    :param user_code: 用户代码（等同 staff_code）
+    :return: 门店代码集合 set[str]
+    """
+    try:
+        rows = session.execute(
+            text("SELECT DISTINCT CAST(rtl_loc_id AS VARCHAR(60)) AS store_code"
+                 " FROM hrs_employee_store"
+                 " WHERE employee_id = :staff_code"
+                 " AND rtl_loc_id IS NOT NULL"),
+            {"staff_code": str(user_code).strip()},
+        ).fetchall()
+    except Exception as e:
+        # 查询异常时不额外放权，保持调用方已解析出的权限范围
+        app_logger.warning(f"user={user_code}, 查询 staff 门店失败，跳过补充: {str(e)}", exc_info=True)
+        return set()
+
+    codes = {str(r[0]).strip() for r in rows if r[0] is not None and str(r[0]).strip()}
+
+    if codes:
+        app_logger.info(f"user={user_code}, role_type=store, 从 staff 补充 STORE 权限: {codes}")
+    return codes
+
+async def get_user_store_permissions(session: Session, user_code: str, system_code: str = None, org_id: str = None):
+    """
+    获取用户所对应角色的所有门店（STORE 级别）权限代码列表。
+
+    与 get_max_permission_nodes 使用完全相同的入参和权限解析逻辑：
+    先解析用户角色 -> 查询角色数据权限 -> 应用层级继承展开，
+    但最终只提取最后一层 STORE 级别的门店代码（ORG_VALUE）列表。
+
+    :param session: 数据库会话
+    :param user_code: 用户代码
+    :param system_code: 系统编码（'INV' 时使用 SysUserRoleINV 关联表）
+    :param org_id: 可选，指定 SALESORG，仅返回该组织下的门店；为空则返回全部有权限的门店
+    :return: 门店代码列表 list[str]
+    """
+    UserRoleModel = SysUserRoleINV if system_code == 'INV' else SysUserRole
+    app_logger.info(f"Starting to get store permissions for user_code: {user_code}, system_code: {system_code}")
+
+    # 1. 查询用户关联的有效角色（按 system_code 过滤）
+    user_roles = session.query(UserRoleModel.role_code,SysRole.role_type).join(
+        SysRole, SysRole.role_code == UserRoleModel.role_code
+    ).filter(
+        UserRoleModel.user_code == user_code,
+        SysRole.role_status == 'active'
+    )
+    if system_code is not None:
+        user_roles = user_roles.filter(SysRole.system_code == system_code)
+    user_roles = user_roles.all()
+
+    if not user_roles:
+        raise ValueError("User has no roles assigned")
+
+    role_codes = [ur.role_code for ur in user_roles]
+
+    try:
+        # 2. 获取角色在数据权限表中直接配置的权限（org_code:org_value）
+        permission_strings = await get_org_permissions_with_role(session, role_codes)
+        app_logger.debug(f"Retrieved {len(permission_strings)} permission strings for roles {role_codes}")
+
+        raw_permissions = {
+            tuple(ps.split(":", 1)) for ps in permission_strings if ":" in ps
+        }
+
+        # 3. 应用继承展开，将父级权限（如 SALESORG/COUNTRY）下钻到所有子孙节点（含 STORE）
+        resolved_permissions = resolve_permissions_with_inheritance(session, raw_permissions)
+        app_logger.debug(f"Resolved {len(resolved_permissions)} permissions with inheritance")
+
+        # 4. 提取最后一层 STORE 级别的门店代码，并按 org_id 做可选过滤
+        if org_id is not None:
+            store_nodes = session.query(LOC_ORG_HIERARCHY).filter(
+                and_(
+                    LOC_ORG_HIERARCHY.ORG_CODE == 'STORE',
+                    LOC_ORG_HIERARCHY.PARENT_VALUE == org_id
+                )
+            ).all()
+        else:
+            store_nodes = session.query(LOC_ORG_HIERARCHY).filter(
+                LOC_ORG_HIERARCHY.ORG_CODE == 'STORE'
+            ).all()
+
+        store_codes = sorted({
+            node.ORG_VALUE for node in store_nodes
+            if (node.ORG_CODE, node.ORG_VALUE) in resolved_permissions
+        })
+        # 5. 只要有一个 role_type='store' 的角色，就把该员工在 staff 表中的归属门店并入结果
+        if any((ur.role_type or '').strip().lower() == 'store' for ur in user_roles):
+            staff_store_codes = await _get_staff_store_codes(session, user_code)
+            if staff_store_codes:
+                store_codes = sorted(
+                    {str(code).strip() for code in (set(store_codes) | staff_store_codes) if str(code).strip()}
+                )
+
+        app_logger.info(f"Successfully resolved {len(store_codes)} store permissions for user {user_code}")
+        return store_codes
+
+    except Exception as e:
+        app_logger.error(f"Error occurred while getting store permissions for user {user_code}: {str(e)}",
                          exc_info=True)
         raise
