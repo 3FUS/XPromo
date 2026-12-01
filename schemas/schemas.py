@@ -209,6 +209,7 @@ class SysRoleSubmit(BaseModel):
     role_description: str
     role_status: str = "active"
     system_code: str="XPRMO"
+    role_type: str = None
     data: Optional[List[Dict]] = Field(None)
     org_data: Optional[List[str]] = Field(None)
     create_time: Optional[datetime] = Field(None)
@@ -219,3 +220,19 @@ class SysRoleSubmit(BaseModel):
 
 class RoleMenuPermissionsUpdate(BaseModel):
     menu_permissions: Dict[str, List[str]]
+
+
+class XstoreConfigAttribute(BaseModel):
+    attribute_code: str
+    attribute_value: Optional[Union[str, int, float, bool, List[str]]] = Field(None)
+
+
+class XstoreConfigSegment(BaseModel):
+    segment_id: int
+    include: int = 1
+
+
+class XstoreConfigurationSubmit(BaseModel):
+    configuration_class: str
+    attributes: Optional[List[XstoreConfigAttribute]] = None
+    segments: Optional[List[XstoreConfigSegment]] = None
