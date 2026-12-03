@@ -580,7 +580,7 @@ async def read_segments_details(
 @router.get("/get_store_list")
 async def read_store_list(key_word: str = None,
                           org_id: str = Query(None, description="ORG ID"),
-                          system_code='INV',
+                          system_code='XPRMO',
                           page: int = 1,
                           page_size: int = 40,
                           session=Depends(get_db), user_id=Depends(get_current_user)):
